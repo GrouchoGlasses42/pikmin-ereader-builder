@@ -1,0 +1,19 @@
+# Never commit Nintendo files or anything derived from them.
+*.gba
+*.sav
+*.ss0
+*.raw
+*.dwn
+*.iso
+*.gcm
+*.rvz
+*.zip
+*.pcm
+*.wav
+*.ppm
+build/
+native-roms*/
+input/
+output/
+__pycache__/
+.DS_Store
