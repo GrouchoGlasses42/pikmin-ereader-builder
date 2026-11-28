@@ -118,6 +118,18 @@ def main():
             .replace('__LOADER_B64__', base64.b64encode((WEB / 'loader.bin').read_bytes()).decode()),
     }
     page = (WEB / 'page.html').read_text()
+    # Screenshot gallery (web/screenshots, also shown in the README), inlined
+    # so the page stays a single self-contained file.
+    figures = []
+    for game, title, color in (('plucking', 'Plucking', '--plucking'), ('marching', 'Marching', '--marching'),
+                               ('connecting', 'Connecting', '--connecting')):
+        shots = ''.join(
+            f'<img src="data:image/png;base64,{base64.b64encode((WEB / "screenshots" / f"{game}-{kind}.png").read_bytes()).decode()}"'
+            f' width="240" height="160" alt="{title} Pikmin: {label}">'
+            for kind, label in (('menu', 'level menu with all 60 levels'), ('level', 'a level in English')))
+        figures.append(f'<figure style="--game:var({color})"><div class="shots">{shots}</div>'
+                       f'<figcaption>{title}<span>Pikmin</span></figcaption></figure>')
+    page = page.replace('<!--GALLERY-->', '  <section class="gallery" aria-label="Screenshots">' + ''.join(figures) + '</section>', 1)
     for marker, text in parts.items():
         if '</script' in text.lower():
             sys.exit(f'{marker} contains </script')

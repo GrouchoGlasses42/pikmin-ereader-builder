@@ -7,7 +7,7 @@ const STRINGS = {
     title: 'Three standalone GBA ROMs, all 60 levels each',
     lede: 'Builds Plucking, Marching and Connecting Pikmin from the Japanese Card e-Reader+ ROM, the three programs Pikmin 2 sends over the link cable, and the 60 level cards. Each ROM is translated into English and opens on the original level screen with all 60 levels unlocked and progress saved.',
     trust1: 'Runs entirely in this page: nothing is uploaded',
-    trust2: 'Contains no Nintendo data: you supply the files',
+    trust2: 'Contains no game files: you supply your own',
     step1: 'Add your files',
     dropText: 'Drop everything here, in any order, or pick the files or a folder. Each file is recognised by its content, so names and extra files don\u2019t matter.',
     chooseFiles: 'Choose files', chooseFolder: 'Choose a folder',

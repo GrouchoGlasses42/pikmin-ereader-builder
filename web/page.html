@@ -128,6 +128,14 @@ label.choose input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .chip.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
 @media (max-width: 34rem) { .rom { grid-template-columns: 1fr; } .cards { gap: 2px; } }
 
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem; }
+.gallery figure { margin: 0; display: grid; gap: .45rem; min-width: 0; }
+.gallery .shots { display: grid; gap: .35rem; }
+.gallery img { width: 100%; max-width: 100%; aspect-ratio: 3 / 2; image-rendering: pixelated; border-radius: 8px; display: block;
+  border: 1px solid var(--line); background: var(--sunken); }
+.gallery figcaption { font: 700 .95rem var(--font-display); display: flex; align-items: baseline; gap: .5rem; }
+.gallery figcaption::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--game); transform: translateY(.05rem); }
+.gallery figcaption span { font: 400 .78rem var(--font-body); color: var(--muted); }
 footer { font-size: .8rem; color: var(--muted); display: grid; gap: .35rem; max-width: 65ch; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -141,6 +149,8 @@ footer { font-size: .8rem; color: var(--muted); display: grid; gap: .35rem; max-
     <p class="lede" data-i18n="lede"></p>
     <div class="trust"><span data-i18n="trust1"></span><span data-i18n="trust2"></span></div>
   </header>
+
+<!--GALLERY-->
 
   <section class="step" id="step-files">
     <h2><span class="num">1</span><span data-i18n="step1">Add your files</span></h2>

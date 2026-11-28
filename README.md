@@ -14,8 +14,13 @@ This project turns each minigame into a standalone GBA ROM:
 
 **Build them in your browser: <https://grouchoglasses42.github.io/pikmin-ereader-builder/>**
 
-Everything runs locally in the page; nothing is uploaded. No Nintendo files are
-included in this repository or the page: you supply your own.
+| Plucking | Marching | Connecting |
+| :---: | :---: | :---: |
+| <img src="web/screenshots/plucking-menu.png" width="360" alt="Plucking Pikmin: level menu"> | <img src="web/screenshots/marching-menu.png" width="360" alt="Marching Pikmin: level menu"> | <img src="web/screenshots/connecting-menu.png" width="360" alt="Connecting Pikmin: level menu"> |
+| <img src="web/screenshots/plucking-level.png" width="360" alt="Plucking Pikmin: a cleared level"> | <img src="web/screenshots/marching-level.png" width="360" alt="Marching Pikmin: a level"> | <img src="web/screenshots/connecting-level.png" width="360" alt="Connecting Pikmin: a level"> |
+
+Everything runs locally in the page; nothing is uploaded. No game files are
+included in this repository or the page (only screenshots): you supply your own.
 
 ## What you need
 
