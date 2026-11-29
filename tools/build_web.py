@@ -126,7 +126,7 @@ def main():
         shots = ''.join(
             f'<img src="data:image/png;base64,{base64.b64encode((WEB / "screenshots" / f"{game}-{kind}.png").read_bytes()).decode()}"'
             f' width="240" height="160" alt="{title} Pikmin: {label}">'
-            for kind, label in (('menu', 'level menu with all 60 levels'), ('level', 'a level in English')))
+            for kind, label in (('menu', 'the level menu with all 60 levels'), ('level', 'a level with English text')))
         figures.append(f'<figure style="--game:var({color})"><div class="shots">{shots}</div>'
                        f'<figcaption>{title}<span>Pikmin</span></figcaption></figure>')
     page = page.replace('<!--GALLERY-->', '  <section class="gallery" aria-label="Screenshots">' + ''.join(figures) + '</section>', 1)

@@ -1,222 +1,221 @@
-# Pikmin 2 e-Reader GBA ROMs: what was built
+# Technical description
 
-## Goal
+This document describes how the builder makes the ROMs. For the procedure, refer
+to [README.md](README.md). For the scripts, refer to
+[tools/README.md](tools/README.md).
 
-The supplied GameCube-to-GBA states contain the three Pikmin 2 e-Reader
-minigame programs, while the 60 `.raw` e-Reader cards contain the level data:
-20 cards per game, with three levels per card. The aim was to make three
-ordinary GBA ROMs that include all 60 levels of one minigame, without requiring
-a GameCube transfer, manual card scanning, or emulator save-state loading.
+## 1. Input files
 
-The final outputs are:
-
-| ROM | Minigame | Original card series |
-| --- | --- | --- |
-| `Pikmin 2 - Plucking Pikmin.gba` | Plucking Pikmin | A001–A020 |
-| `Pikmin 2 - Marching Pikmin.gba` | Marching Pikmin | B001–B020 |
-| `Pikmin 2 - Connecting Pikmin.gba` | Connecting Pikmin | C001–C020 |
-
-`PikminParts` is Marching Pikmin; `PikminPath` is Connecting Pikmin.
-
-## Building the level library
-
-For every supplied card, mGBA boots the Japanese Card e-Reader+ firmware with
-the matching GameCube-transferred state. The card is scanned through mGBA's
-e-Reader interface and the resulting GBA state is captured after the game has
-decoded and installed the three levels.
-
-This produces 20 memory captures for each game. Each capture includes the
-minigame program, native graphics, menu state, and the three puzzles supplied
-by its card. The final ROM stores all 20 captures. The original e-Reader ROM,
-input states, and raw cards are not changed.
-
-## Original menu instead of a custom selector
-
-An earlier build used a custom pack selector. The final build opens directly
-on the games' native Pikmin-and-flower level screen.
-
-The native screen always has positions for 60 levels, but the original game
-normally makes only the three levels from the scanned card usable. The cartridge
-adds column navigation:
-
-| Control | Result |
+| File | Contents |
 | --- | --- |
-| Up / Down | Select one of the three Pikmin in the current column |
-| Left / Right | Select the previous or next card column |
-| A | Start the selected level |
-| L + R + Select | Return to the native level menu |
+| Card e-Reader+ ROM (Japan) | The e-Reader firmware (8 MiB, game code `PSAJ`). It contains a Z80 interpreter that runs the minigames. |
+| `pp1.dwn`, `pp2.dwn`, `pp3.dwn` | The three minigame programs. They are on the Pikmin 2 (Japan) disc in `/user/Ebisawa/card_e_reader/`. |
+| 60 `.raw` cards | The level data. Each minigame has 20 cards. Each card has three levels. |
 
-There are two pages of ten columns. Each column represents a card and contains
-three levels. Moving past the end changes page; moving left from the first
-column wraps to the final column.
+| ROM | Minigame | Cards | `.dwn` file |
+| --- | --- | --- | --- |
+| `Pikmin 2 - Plucking Pikmin.gba` | Plucking Pikmin | 12-A001 to 12-A020 | `pp1.dwn` |
+| `Pikmin 2 - Marching Pikmin.gba` | Marching Pikmin | 12-B001 to 12-B020 | `pp2.dwn` |
+| `Pikmin 2 - Connecting Pikmin.gba` | Connecting Pikmin | 12-C001 to 12-C020 | `pp3.dwn` |
 
-The cartridge identifies the native menu loops using the e-Reader interpreter's
-Z80 program counter. This prevents left/right inputs inside a puzzle from
-changing levels. A small Z80 stub is inserted into unused game RAM to redraw
-the original menu after a column change, keeping the game's native cursor,
-Pikmin, and flower graphics.
+In the scripts, `PikminParts` is Marching Pikmin and `PikminPath` is
+Connecting Pikmin.
 
-## Progress saving
+Each `.dwn` file has a header with a CRC-32 (seed `0xAA478422`, bytes 4 to the
+end, no final XOR). After the header, the file contains the program in VPK0
+compression.
 
-The original card games expect e-Reader flash storage. The final ROMs instead
-use standard 32 KiB GBA SRAM, producing normal emulator `.sav` files.
+## 2. Procedure of the builder
 
-The completed-level data was located in native game RAM:
+The builder runs the firmware in mGBA. It does these steps for each minigame.
 
-| Game | Address | Representation |
+### 2.1 Send the program
+
+The e-Reader receives programs from the GameCube through the JOY Bus. To start
+the reception, the builder selects つうしん and then ゲームキューブとつうしん in
+the e-Reader menu. Then it does the GameCube side of the transfer, as Pikmin 2
+does:
+
+1. Send a reset. Read the game code `PSAJ`. Write the game code back.
+2. Write the file size, rounded up to a multiple of 4. Read the size back.
+3. Write the file in little-endian 32-bit words. Fill the last word with zeros.
+
+The SIO interrupt handler of the firmware (`0x0803A844`) receives the data.
+The firmware examines the CRC, saves the program and starts it. The builder
+records the state on the level menu. This state replaces a state from a real
+GameCube.
+
+### 2.2 Scan the cards
+
+For each card, the builder loads the state of step 2.1 and scans the card
+through the e-Reader emulation of mGBA. When the minigame has installed the
+three levels, the builder records the state. The record occurs immediately
+before the VBlank wait of the firmware (`0x08053BB4`). Thus the record does not
+depend on the BIOS implementation of mGBA. Each minigame has 20 recorded
+states.
+
+### 2.3 Make the ROM
+
+The builder makes a ROM of 16 MiB:
+
+| ROM offset | Contents |
+| --- | --- |
+| `0x000000` | The e-Reader firmware (8 MiB), with changes to the entry point, the VBlank wait and the fonts. |
+| `0x800000` | The loader (`tools/native_loader.s`). |
+| `0x800C00` | The VBlank hook. |
+| `0x801000` | The addresses of the completion flags, the save identifier and the SRAM signature. |
+| `0x801100` | The cursor addresses, the menu PCs and the addresses of the level records. |
+| `0x802000` | The graphics table (refer to section 5). |
+| `0x810000` | The 20 recorded states, `0x61000` bytes each. |
+
+## 3. Functions of the loader
+
+The loader starts the minigame from a recorded state. It does not use an
+emulator save state. The changed VBlank wait calls these functions one time in
+each frame.
+
+### 3.1 Level menu
+
+The original level menu has positions for 60 levels in two pages of ten
+columns. Each column is one card with three levels. The loader adds these
+controls:
+
+| Button | Function |
+| --- | --- |
+| Up or down | Select one of the three levels in the column (original function). |
+| Left or right | Select the previous or the next column. The selection goes to the next page after the last column. From the first column, it goes to the last column. |
+| A | Start the level (original function). |
+| L + R + Select | Load the recorded state of the column again. |
+
+The loader reads the Z80 program counter of the interpreter (`0x03003E14`).
+It changes the column only when this value is a menu loop. Thus left and right
+operate as usual in a level.
+
+When you select a different column, the loader copies only the three level
+records of that card. The firmware, the display, the timers and the music
+continue. Then the loader sets the Z80 program counter to a small stub at
+`0xF400`. This stub calls the original menu routine, which shows the menu
+again.
+
+If you hold left or right, the loader moves one column. After 20 frames, it
+moves one more column every 6 frames. SRAM `0x7083` contains the counter.
+
+Left and right play the sounds of up and down. Two more stubs contain a call
+to the sound function of the e-Reader (`RST 0`, `8D`). The stub at `0xF406`
+plays sound `0x17` (up). The stub at `0xF40D` plays sound `0x18` (down). Each
+stub then goes to `0xF400`. At start, the loader uses `0xF400`, so there is no
+sound.
+
+### 3.2 Saved results
+
+The original minigames save results in the flash memory of the e-Reader. The
+ROMs use 32 KiB of SRAM. The completion flags are at these addresses:
+
+| Minigame | Address | Format |
 | --- | --- | --- |
-| Plucking | `0x0200F33C` | Eight-byte bitset |
-| Marching | `0x0200C36B` | Eight-byte bitset, plus a serialized mirror |
-| Connecting | `0x0200DD9D` | One byte per level, plus a serialized bitset |
+| Plucking | `0x0200F33C` | 8 bytes, one bit for each level |
+| Marching | `0x0200C36B` | 8 bytes, one bit for each level, and one more copy |
+| Connecting | `0x0200DD9D` | One byte for each level, and one more copy as bits |
 
-The patched VBlank wait routine checks those values continuously and copies any
-new completion to SRAM. At a boot, return shortcut, or column transition, it
-restores saved progress into the game's RAM before the native menu redraws.
-The original flowers therefore show completed levels directly.
+Each frame, the loader copies new flags to SRAM. When it loads a recorded state,
+it writes the saved flags back before the menu shows. Thus the original flowers
+show the completed levels.
 
-SRAM offsets `0x7000`–`0x7003` identify the game/version, `0x7010`–`0x704B`
-store the 60 completion bytes, and `0x7080`–`0x7082` store the last selected
-column, row, and key state. The high SRAM area avoids writes made by the
-original firmware at lower addresses.
+| SRAM offset | Contents |
+| --- | --- |
+| `0x7000` to `0x7003` | Identifier of the minigame and version |
+| `0x7010` to `0x704B` | 60 completion bytes (0 or 1) |
+| `0x7080` to `0x7082` | Last column, row and button state |
+| `0x7083` | Counter for held left or right |
 
-## Bugs found and fixed
+## 4. Changes to the minigames
 
-The first native-menu version had two problems:
+The builder changes these bytes in each recorded state:
 
-1. After clearing a level, the game wrote progress to its old e-Reader flash
-   service. The new SRAM save had already succeeded, but the flash service
-   opened a memory-error screen instead of returning to the menu.
-2. Changing columns restored the entire captured GBA state. This caused a
-   visible full-screen flash and restarted menu music.
+- The flash write after a completed level (`CF 1C`) is replaced with two NOPs.
+  The SRAM save replaces it. The original write shows a memory error screen.
+- In the level menu, B does not open the card scanner.
+- The level menu does not darken the other columns. The original menu darkens
+  all columns except the current card (BLDCNT brightness decrease, BLDY 7). The
+  builder clears the target layers of BLDCNT at each menu setup: Plucking
+  `0xE874`, `0xE948`, `0xEA69`, `0xEB3E`; Marching `0xBBAE`, `0xBC82`,
+  `0xBDA3`, `0xBE78`; Connecting `0xD769`.
+- Connecting does not start its menu music again when the column changes.
+- The text is in English (refer to section 5).
 
-The flash-write call is now bypassed because SRAM is the authoritative save.
-After a clear, the game returns normally to the level screen and can start
-another level without a reset.
+The white frame of the column is removed. The raised Pikmin shows the selected
+level.
 
-Column changes now copy only the selected card's puzzle records, then update
-the cursor, page data, and native menu continuation. The running firmware,
-display state, timers, and audio are left in place. Connecting Pikmin also
-skips its menu-song initialization on a live transition. This removes the
-flash and music restart.
+## 5. English translation
 
-## Building without the GameCube save states
+### 5.1 Text
 
-The original pipeline needed three mGBA states taken after a real GameCube
-upload. These are no longer required. The Pikmin 2 (Japan) disc stores the
-uploaded programs as `/user/Ebisawa/card_e_reader/pp1.dwn` (Plucking),
-`pp2.dwn` (Marching) and `pp3.dwn` (Connecting); the bytes of each appear
-verbatim in the matching original state at EWRAM `0x02027A1C`.
+The JP firmware shows only double-byte Shift-JIS characters. It has two fonts:
 
-The Card e-Reader+ firmware receives them itself in つうしん → ゲームキューブ
-とつうしん mode; no multiboot is involved. `tools/extract_disc.py` reads the
-files from an ISO or RVZ, and `tools/make_boot_states.py` uses a new harness
-command, `joysend`, to emulate the GameCube's JOY Bus upload with Pikmin 2's
-handshake. The firmware saves the program, starts it, and the resulting
-states are used by the unchanged capture and ROM build steps.
+| Font | Glyph records | Glyph size | Use |
+| --- | --- | --- | --- |
+| Small | `0x5154C0` | 10 × 10 pixels | Menus, messages, Connecting hints |
+| Large | `0x4E6C18` | 12 × 12 pixels | Plucking and Marching text in levels |
 
-Comparison with the original states: the game's 64 KiB Z80 memory and the
-installed level data of all 60 card captures are identical. One Plucking
-flag at `0x0200F364` was already set in the original state (a card from
-11–20 had been read earlier), and the captures now take it from each card.
-The built ROMs open on pixel-identical menus, and the complete
-`verify_native_roms.py` and `verify_menu_transitions.py` suites pass. ROM
-hashes differ from the earlier release, but repeated builds from the same
-inputs are byte-identical.
+Each glyph record has the 16-bit code and then the 16-bit rows of the glyph.
+ASCII characters do not show correctly. Full-width Latin letters are two times
+too wide. Thus the builder replaces 134 rarely used level-2 kanji (from
+`0x9C40`) in the two fonts. Each new glyph shows two letters, for example "Pi"
+or "ck". A hand-drawn alphabet of 4 × 7 pixels supplies the letters.
 
-## All levels shown unlocked, and held left/right
+Two bytes then show two letters. Thus each English text fits in the space of
+the Japanese text, and the programs do not change. The digits that a minigame
+writes into a counter keep their positions. The cells for an icon also keep
+their positions.
 
-The games dim every column except the scanned card's: each level-menu setup
-sets BLDCNT to a brightness decrease (BLDY 7) on the background layers, and a
-GBA window cuts the darkening out around the active column. Since every
-column is playable here, the builder rewrites the BLDCNT value at each menu
-setup so it has no target layers (`UNDIM` in `build_native_roms.py`):
-Plucking `0xE874/0xE948/0xEA69/0xEB3E` and Marching
-`0xBBAE/0xBC82/0xBDA3/0xBE78` (`LD HL,0x00C7`), Connecting `0xD769`
-(`LD HL,0x00CE`, its menu dimming function). Other screens keep their effects.
+The minigames put each centered message at a fixed position for the Japanese
+length. The builder adds spaces of half a cell before the English text. Thus
+the English text is at the center of the original text. Lists, counters and
+text with icons do not change position.
 
-Left/right previously required releasing the key between columns. The loader
-now auto-repeats: a fresh press moves one column, and holding a direction for
-20 menu frames moves another column every 6 frames. The counter is SRAM
-`0x7083`, next to the existing column/row/key bytes. Holding right for two
-seconds moves about twelve columns in Plucking and Marching, fewer in
-Connecting, whose menu redraw takes longer.
+`tools/translation.py` contains the alphabet and the 57 texts. Before the
+builder changes a text, it examines the original bytes.
 
-Pressing A twice in Plucking and Marching is the games' own level preview and
-was left as designed.
+### 5.2 Graphics
 
-## Menu sounds and selector
+The titles, CLEAR, PAUSE and GAME OVER are graphics. The minigames make some of
+these graphics from layers during operation. Thus the loader does not change
+the sources. Each frame, it examines VRAM for a known Japanese graphic. It
+calculates the checksum of one probe tile first. If the probe matches, it
+calculates the checksum of the full graphic. If the graphic matches, the loader
+writes the English tiles. The checksum is `h = rotl(h, 5) xor word`.
 
-Left/right column changes play the menu's own Up (0x17) and Down (0x18)
-sounds. Each capture holds two 7-byte Z80 stubs after the redraw stub
-(0xF406: `RST 0, 8D, 17 00` then `JP F400`; 0xF40D the same with 0x18), and
-the loader enters through the left or right one on a column change; boot and
-the return shortcut still enter at 0xF400, silently. The white column frame
-is removed: its tiles are a `blank` entry in the graphics table, so the
-loader clears them whenever the game loads them. The raised Pikmin marks the
-selection. `verify_menu_transitions.py` compares each column change with an
-Up/Down press at the same frame (same sound) to detect music restarts, and
-checks that the column change adds about as much sound as that press.
+The graphics table at `0x802000` has one entry for each graphic: the VRAM
+address, the length, the checksum, the address of the English tiles, the probe
+offset and the probe checksum. If the address of the English tiles is 0, the
+loader writes zeros. The column frame uses this function.
 
-## English translation
+The table contains only checksums of the Japanese graphics.
+`tools/make_translation_gfx.py` made the English graphics one time. The builder
+copies this data from `tools/translation_gfx.py`. The titles are "Plucking",
+"Marching" and "Connecting".
 
-Text: the JP Card e-Reader+ prints only double-byte Shift-JIS, from two fonts
-in its firmware (10x10 and 12x12 pixel cells; records at ROM 0x5154C0 and
-0x4E6C18, each a 16-bit code followed by 16-bit bitmap rows). Plain ASCII
-renders as garbage and full-width Latin is twice as wide as needed, so the
-builder redraws 142 rarely used level-2 kanji (0x9C40 upwards) in both fonts
-as two-letter glyphs ("Pi", "ck", " a"...) from a hand-drawn 4x7 alphabet.
-Two bytes then show two letters, so every English string fits in place of
-its Japanese original and nothing in the programs moves. Digits the games
-write into counters and the cells an icon is drawn over keep their byte
-offsets. `tools/translation.py` holds the alphabet and the 57 strings
-(each checked against its original bytes before patching).
+### 5.3 Text that is not translated
 
-Graphics: the game titles, CLEAR, PAUSE and GAME OVER are pictures. Some are
-assembled at runtime from layered data, so instead of patching their sources
-the loader checks, once per frame, whether a known Japanese graphic is in VRAM
-(a probe tile, then a checksum of the region) and overwrites it with the
-English tiles. Only checksums of the Japanese graphics are stored. The English
-art is rendered once by `tools/make_translation_gfx.py` into
-`tools/translation_gfx.py`; builds just copy that data. Titles are
-"Plucking", "Marching" and "Connecting".
+Each Marching card contains the name of a Pikmin 2 treasure. The minigames do
+not show these names. Plucking showed no GAME OVER screen during the tests.
+Thus Plucking has no entry for GAME OVER.
 
-Not translated: the treasure name each Marching card carries (ten Pikmin 2
-treasures), which these games never display. Plucking showed no game-over
-screen in testing, so it has no GAME OVER entry.
+## 6. Verification
 
-## Rebuilding
+The tests used mGBA commit `685023e05d90d87050fb357f46f7bd2d907083f5`:
 
-`tools/compile_from_cards.py` is the one-command builder. It requires an input
-folder containing the Japanese e-Reader ROM, a Pikmin 2 (Japan) disc image
-(`.iso`, `.gcm` or `.rvz`; the three original `.ss0` files are still accepted
-instead), and the three 20-card `.raw` folders. It uses `capture_packs.py` to make
-the captures and `build_native_roms.py` to produce these ROM names.
+- All 180 levels started from the level menu, with the column and row
+  controls.
+- The tests examined the two pages, the row position, the column wrap and
+  L + R + Select.
+- The first level of each minigame was completed with usual controls. Then the
+  menu showed again, and a level of a different column started without a reset.
+- The completion flags stayed after a restart of the emulator. The flowers
+  showed correctly on the two pages.
+- During column and page changes, the tests found no forced blank and no
+  flash. A column change and an up or down push gave the same audio. Thus the
+  music did not start again. The column change also played the menu sound.
+- The page and the Python tools made the same ROMs, byte for byte.
 
-See the README for the input layout and commands. The builder verifies ROM
-size and SHA-256 before copying outputs, and refuses to overwrite a finished
-output directory.
-
-## Verification performed
-
-The final implementation was tested in mGBA commit
-`685023e05d90d87050fb357f46f7bd2d907083f5`.
-
-- All 180 level entries were opened using native row and column navigation.
-- Both pages, row preservation, column wraparound, and the return shortcut
-  were checked.
-- The first level of every game was solved through normal input, then the
-  game returned to its menu and started a different level without resetting.
-- Completion saves were checked after a fresh emulator process, including
-  native flower redraws and all 60 completion flags.
-- Column and page changes were checked frame by frame for forced blanking and
-  brightness flashes, and audio was compared to a no-input control to detect
-  music restarts.
-- A fresh build from the raw cards and supplied states was compared with the
-  tested ROM outputs.
-
-Physical GBA hardware and OpenEmu itself have not been tested. For OpenEmu,
-open the updated ROM as a fresh session after replacing it; do not resume an
-old emulator save state, because it embeds the old executable RAM state.
-The battery save remains compatible, but because the final ROM filenames use
-the `Pikmin 2 - ...` convention, rename a previous `.sav` to the same new base
-filename if OpenEmu stores saves by ROM name.
+The ROMs also operate on the Analogue Pocket.

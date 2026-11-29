@@ -145,7 +145,7 @@ footer { font-size: .8rem; color: var(--muted); display: grid; gap: .35rem; max-
 <main>
   <header class="top">
     <span class="eyebrow">Card e-Reader+ · Pikmin 2</span>
-    <h1 data-i18n="title">Three standalone GBA ROMs, all 60 levels each</h1>
+    <h1 data-i18n="title">Three standalone GBA ROMs with all 60 levels</h1>
     <p class="lede" data-i18n="lede"></p>
     <div class="trust"><span data-i18n="trust1"></span><span data-i18n="trust2"></span></div>
   </header>
@@ -155,7 +155,7 @@ footer { font-size: .8rem; color: var(--muted); display: grid; gap: .35rem; max-
   <section class="step" id="step-files">
     <h2><span class="num">1</span><span data-i18n="step1">Add your files</span></h2>
     <div class="needs">
-      <h3 data-i18n="needsTitle">What you need</h3>
+      <h3 data-i18n="needsTitle">Necessary files</h3>
       <ul class="needlist">
         <li><b data-i18n="need1Title"></b><p data-i18n="need1"></p></li>
         <li><b data-i18n="need2Title"></b><p data-i18n="need2"></p>
@@ -163,6 +163,7 @@ footer { font-size: .8rem; color: var(--muted); display: grid; gap: .35rem; max-
             <li data-i18n="dolphin1"></li>
             <li data-i18n="dolphin2"></li>
             <li data-i18n="dolphin3"></li>
+            <li data-i18n="dolphin4"></li>
           </ol>
         </li>
         <li><b data-i18n="need3Title"></b><p data-i18n="need3"></p></li>
@@ -171,8 +172,8 @@ footer { font-size: .8rem; color: var(--muted); display: grid; gap: .35rem; max-
     <div class="drop">
       <p data-i18n="dropText"></p>
       <div class="choices">
-        <label class="choose button primary"><span data-i18n="chooseFiles">Choose files</span><input type="file" id="pick-files" multiple></label>
-        <label class="choose button"><span data-i18n="chooseFolder">Choose a folder</span><input type="file" id="pick-folder" webkitdirectory multiple></label>
+        <label class="choose button primary"><span data-i18n="chooseFiles">Select files</span><input type="file" id="pick-files" multiple></label>
+        <label class="choose button"><span data-i18n="chooseFolder">Select a folder</span><input type="file" id="pick-folder" webkitdirectory multiple></label>
       </div>
       <p class="status" id="scanning" hidden></p>
     </div>
@@ -181,9 +182,9 @@ footer { font-size: .8rem; color: var(--muted); display: grid; gap: .35rem; max-
   </section>
 
   <section class="step" id="step-build">
-    <h2><span class="num">2</span><span data-i18n="step2">Build</span></h2>
+    <h2><span class="num">2</span><span data-i18n="step2">Make the ROMs</span></h2>
     <div class="buildrow">
-      <button type="button" class="primary" id="build" disabled data-i18n="buildButton">Build the ROMs</button>
+      <button type="button" class="primary" id="build" disabled data-i18n="buildButton">Make the ROMs</button>
       <p class="missing" id="missing"></p>
     </div>
     <div class="progress" id="progress" hidden>

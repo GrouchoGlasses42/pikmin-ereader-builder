@@ -38,13 +38,13 @@ export async function identifyInputs(files, config) {
       const slot = result.cards[byLetter[m[1].toUpperCase()]];
       if (!slot[+m[2] - 1]) {
         slot[+m[2] - 1] = file.data;
-        result.warnings.push(`${file.name}: unknown card dump, placed by its name (12-${m[1].toUpperCase()}${m[2].padStart(3, '0')})`);
+        result.warnings.push(`${file.name}: unknown card dump. The page uses its name for its position (12-${m[1].toUpperCase()}${m[2].padStart(3, '0')}).`);
         continue;
       }
     } else if (!result.ereader && file.data.length === 0x800000 &&
                String.fromCharCode(...file.data.subarray(0xac, 0xb0)) === 'PSAJ') {
       result.ereader = file.data;
-      result.warnings.push(`${file.name}: not the known Card e-Reader+ (J) dump; the build will check it`);
+      result.warnings.push(`${file.name}: this is not the known Card e-Reader+ (Japan) dump. The page examines it during the procedure.`);
       continue;
     }
     result.ignored.push(file.name);
@@ -97,11 +97,11 @@ class Harness {
   run(script, rom = '/ereader.gba') {
     this.out.length = 0;
     let r = this.m.ccall('harness_open', 'number', ['string'], [rom]);
-    if (r) throw new Error(`emulator could not load ${rom} (code ${r})`);
+    if (r) throw new Error(`the emulator cannot load ${rom} (code ${r}).`);
     for (const line of script.trim().split('\n')) {
       r = this.m.ccall('harness_command', 'number', ['string'], [line]);
       if (r < 0) break;
-      if (r > 0) throw new Error(`emulator command failed (${r}): ${line}`);
+      if (r > 0) throw new Error(`an emulator command failed (${r}): ${line}`);
     }
     return this.out.slice();
   }
@@ -125,11 +125,11 @@ run 5 1
 run 600
 until 08053bb6 2000000
 save /${game}.ss0`);
-  if (!out.includes('joysend ok')) throw new Error(`${game}: the emulated e-Reader rejected the upload`);
+  if (!out.includes('joysend ok')) throw new Error(`${game}: the emulated e-Reader did not accept the program.`);
   const s = h.read(`/${game}.ss0`);
   if (u32(s, 0x5c) !== 0x08053bb6 || u16(s, 0x1ce14) !== cfg.menuZ80Pc ||
       !equal(s.subarray(EWRAM + DOWNLOAD_BUFFER, EWRAM + DOWNLOAD_BUFFER + dwn.length - 0x34), dwn.subarray(0x34)))
-    throw new Error(`${game}: generated state is not on the expected level menu`);
+    throw new Error(`${game}: the recorded state does not show the correct level menu.`);
 }
 
 function capturePack(h, game, card) {
@@ -144,7 +144,7 @@ until 08053bb6 2000000
 save /capture.ss0`);
   const s = h.read('/capture.ss0');
   if (u32(s, 0x5c) !== 0x08053bb6 || (u32(s, 0x60) & 0x3f) !== 0x3f)
-    throw new Error(`${game}: card capture did not stop at the firmware wait`);
+    throw new Error(`${game}: the card capture did not stop at the correct position.`);
   return s.slice(0, STATE_SIZE);
 }
 
@@ -167,7 +167,7 @@ function buildRom(game, cfg, ereader, loader, captures, config) {
 
   if (ereader.length !== 0x800000 || String.fromCharCode(...ereader.subarray(0xac, 0xb0)) !== 'PSAJ' ||
       !equal(ereader.subarray(0x53bb4, 0x53bbc), Uint8Array.of(0x00, 0x22, 0x05, 0xdf, 0x70, 0x47, 0x00, 0x00)))
-    throw new Error('Unsupported e-Reader firmware revision');
+    throw new Error('this e-Reader firmware version is not supported.');
   const rom = new Uint8Array(0x1000000);
   rom.set(ereader);
   put32(rom, 0, 0xea000000 | ((0x800000 - 8) / 4));
@@ -187,16 +187,16 @@ function buildRom(game, cfg, ereader, loader, captures, config) {
     state.fill(0, 0x390, 0x3a0);  // host audio history, never restored by the cartridge
     const page = i < 10 ? 0 : 1;
     const off = Z80 + cfg.flashWrite;
-    if (state[off] !== 0xcf || state[off + 1] !== 0x1c) throw new Error(`${game} pack ${i + 1}: unexpected program`);
+    if (state[off] !== 0xcf || state[off + 1] !== 0x1c) throw new Error(`${game} card ${i + 1}: the program is not correct.`);
     state[off] = 0; state[off + 1] = 0;  // SRAM hook replaces the e-Reader flash service
     for (const [address, length, crc, replacement] of cfg.textPatches) {   // English text
       const at = Z80 + address;
-      if (crc32(state.subarray(at, at + length)) !== crc) throw new Error(`${game}: text mismatch at ${address.toString(16)}`);
+      if (crc32(state.subarray(at, at + length)) !== crc) throw new Error(`${game}: the text at ${address.toString(16)} is not correct.`);
       state.set(hex(replacement), at);
     }
     for (const [address, value] of cfg.undim) {   // all 60 levels shown bright
       const at = Z80 + address;
-      if (state[at] !== 0x21 || state[at + 1] !== value || state[at + 2] !== 0) throw new Error(`${game}: menu code mismatch`);
+      if (state[at] !== 0x21 || state[at + 1] !== value || state[at + 2] !== 0) throw new Error(`${game}: the menu code is not correct.`);
       state[at + 1] = 0xc0;
     }
     const stub = new Uint8Array(6);
@@ -208,7 +208,7 @@ function buildRom(game, cfg, ereader, loader, captures, config) {
     const at = a => Z80 + a;
     if (game !== 'PikminPath') {
       for (const a of n.pc) {
-        if (!equal(state.subarray(at(a), at(a) + 6), bScan)) throw new Error(`${game}: menu code mismatch`);
+        if (!equal(state.subarray(at(a), at(a) + 6), bScan)) throw new Error(`${game}: the menu code is not correct.`);
         state[at(a) + 5] = 0;
       }
     } else {
